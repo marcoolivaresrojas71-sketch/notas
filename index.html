@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Estadística de Rendimiento Anual por Curso</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Estadística de rendimiento anual por curso</h1>
+      <p>Análisis por asignatura según rangos de notas finales (XF): bajo 4,0 / entre 4,0 y 5,9 / 6,0 o más.</p>
+    </header>
+
+    <div class="panel no-print">
+      <div class="controls">
+        <div class="field grow">
+          <label for="fileInput">Archivo del curso (XLSX o CSV)</label>
+          <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" />
+          <div class="hint">Selecciona el archivo de registro del curso que deseas analizar. Puedes cambiar de archivo en cualquier momento.</div>
+        </div>
+        <div class="field" id="sheetField" style="display:none; min-width:220px;">
+          <label for="sheetSelect">Hoja</label>
+          <select id="sheetSelect" disabled></select>
+        </div>
+      </div>
+      <div class="actions">
+        <label style="display:flex; align-items:center; gap:8px; font-size:14px; color:#374151;">
+          <input type="checkbox" id="includeWithdrawn" />
+          Incluir alumnos retirados en la estadística
+        </label>
+      </div>
+      <div class="actions">
+        <button type="button" class="btn" id="btnPrint" disabled>Imprimir / Guardar PDF (Carta)</button>
+        <span class="hint">Usa la opción "Guardar como PDF" del navegador. Tamaño configurado: Carta.</span>
+      </div>
+      <div id="status" class="status"></div>
+    </div>
+
+    <div class="panel" id="metaPanel" style="display:none;">
+      <div class="section-title">
+        <h2>Información del curso</h2>
+        <span class="badge" id="fileBadge"></span>
+      </div>
+      <div class="meta">
+        <div class="meta-item"><span class="k">Colegio</span><span class="v" id="mColegio">-</span></div>
+        <div class="meta-item"><span class="k">Curso</span><span class="v" id="mCurso">-</span></div>
+        <div class="meta-item"><span class="k">Profesor(a) jefe</span><span class="v" id="mProfe">-</span></div>
+        <div class="meta-item"><span class="k">Periodo</span><span class="v" id="mPeriodo">-</span></div>
+        <div class="meta-item"><span class="k">Fecha</span><span class="v" id="mFecha">-</span></div>
+        <div class="meta-item highlight"><span class="k">Alumnos en lista</span><span class="v" id="mLista">-</span></div>
+        <div class="meta-item highlight ok"><span class="k">Alumnos considerados</span><span class="v" id="mConsiderados">-</span></div>
+        <div class="meta-item highlight warn"><span class="k">Alumnos retirados</span><span class="v" id="mRetirados">-</span></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="section-title">
+        <h2>Rendimiento por asignatura</h2>
+        <span class="badge" id="countBadge">Sin datos</span>
+      </div>
+      <div class="table-wrap">
+        <table id="resultTable">
+          <thead>
+            <tr>
+              <th rowspan="2" style="text-align:left; min-width:280px;">Asignatura</th>
+              <th rowspan="2">N° alumnos<br><span class="muted" style="font-weight:500;">con nota</span></th>
+              <th colspan="2" class="group-red">Bajo 4,0</th>
+              <th colspan="2" class="group-yellow">Entre 4,0 y 5,9</th>
+              <th colspan="2" class="group-green">6,0 o más</th>
+            </tr>
+            <tr>
+              <th class="group-red">N°</th>
+              <th class="group-red">%</th>
+              <th class="group-yellow">N°</th>
+              <th class="group-yellow">%</th>
+              <th class="group-green">N°</th>
+              <th class="group-green">%</th>
+            </tr>
+          </thead>
+          <tbody id="tbody">
+            <tr><td colspan="8" class="empty"><strong>No hay datos cargados.</strong><br>Selecciona un archivo XLSX o CSV para generar la estadística.</td></tr>
+          </tbody>
+          <tfoot id="tfoot" style="display:none;"></tfoot>
+        </table>
+      </div>
+
+      <div class="summary" id="summary" style="display:none;">
+        <div class="summary-card">
+          <div class="label">Asignaturas analizadas</div>
+          <div class="value" id="sAsignaturas">0</div>
+          <div class="sub">con nota final (XF)</div>
+        </div>
+        <div class="summary-card red">
+          <div class="label">Bajo 4,0</div>
+          <div class="value" id="sBajo">0%</div>
+          <div class="sub">porcentaje promedio entre asignaturas</div>
+        </div>
+        <div class="summary-card yellow">
+          <div class="label">Entre 4,0 y 5,9</div>
+          <div class="value" id="sMedio">0%</div>
+          <div class="sub">porcentaje promedio entre asignaturas</div>
+        </div>
+        <div class="summary-card green">
+          <div class="label">6,0 o más</div>
+          <div class="value" id="sAlto">0%</div>
+          <div class="sub">porcentaje promedio entre asignaturas</div>
+        </div>
+      </div>
+
+      <div id="courseGeneral" style="display:none; margin-top:18px;">
+        <div class="section-title" style="margin-bottom:10px;">
+          <h2 style="font-size:17px;">Estadística general del curso</h2>
+          <span class="badge" id="generalBadge">Promedio final alumnos</span>
+        </div>
+        <div class="table-wrap">
+          <table style="min-width:980px;">
+            <thead>
+              <tr>
+                <th>Alumnos considerados</th>
+                <th>Nota menor</th>
+                <th>Nota mayor</th>
+                <th>Promedio curso</th>
+                <th>Mediana</th>
+                <th>Desv. estándar</th>
+                <th class="group-red">Rango ≤ 3,9</th>
+                <th class="group-yellow">Rango 4,0-4,9</th>
+                <th class="group-yellow">Rango 5,0-5,9</th>
+                <th class="group-green">Rango 6,0-7,0</th>
+                <th>Pendientes</th>
+                <th>Retirados</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyGeneral"></tbody>
+          </table>
+        </div>
+        <div class="footer-note">Calculado sobre el promedio final (XF) de cada alumno no retirado. Los rangos del detalle por asignatura se calculan por notas finales de asignatura.</div>
+      </div>
+
+      <div class="footer-note" id="footNote"></div>
+    </div>
+
+    <div class="panel" id="detailPanel" style="display:none;">
+      <div class="section-title">
+        <h2>Detalle estadístico por asignatura</h2>
+        <span class="badge" id="detailBadge">-</span>
+      </div>
+      <div class="table-wrap">
+        <table id="detailTable" style="min-width:1200px;">
+          <thead>
+            <tr>
+              <th style="text-align:left; min-width:260px;">Asignatura</th>
+              <th>Alumnos<br><span class="muted" style="font-weight:500;">considerados</span></th>
+              <th>Nota<br>menor</th>
+              <th>Nota<br>mayor</th>
+              <th>Promedio<br>curso</th>
+              <th>Mediana</th>
+              <th>Desv.<br>estándar</th>
+              <th class="group-red">Rango<br>≤ 3,9</th>
+              <th class="group-yellow">Rango<br>≤ 4,9</th>
+              <th class="group-yellow">Rango<br>≤ 5,9</th>
+              <th class="group-green">Rango<br>≤ 7,0</th>
+              <th>Pendientes</th>
+              <th>Retirados</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyDetail">
+            <tr><td colspan="13" class="empty">Sin datos.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="footer-note">Los rangos se calculan sobre notas finales (XF) válidas de alumnos no retirados. "Pendientes" corresponde a alumnos considerados sin nota final registrada en la asignatura. "Retirados" se excluyen de toda la estadística.</div>
+    </div>
+  </div>
+
+  <!-- Librerías locales (sin CDN) -->
+  <script src="lib/xlsx.full.min.js"></script>
+  <script src="lib/jszip.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
