@@ -1,0 +1,93 @@
+SISTEMA DE ESTADÍSTICA DE RENDIMIENTO ANUAL POR CURSO
+=====================================================
+
+Descripción general
+-------------------
+Aplicación web local (HTML5, CSS y JavaScript, sin CDN) para analizar archivos de
+registro de cursos y generar estadísticas de rendimiento anual por asignatura.
+Permite procesar distintos cursos seleccionando el archivo correspondiente.
+
+Archivos del sistema
+--------------------
+- index.html      : Estructura de la página.
+- styles.css      : Estilos visuales y configuración de impresión (tamaño Carta).
+- app.js          : Lógica de lectura, análisis y cálculo estadístico.
+- lib/xlsx.full.min.js : Librería local para leer archivos Excel/CSV.
+- lib/jszip.min.js     : Librería local para leer estilos del XLSX (detección de retirados).
+
+Uso
+---
+1. Abrir index.html en un navegador.
+2. Seleccionar un archivo del curso (.xlsx, .xls o .csv) mediante el botón o arrastrando el archivo.
+3. El sistema analiza automáticamente el archivo y muestra los resultados.
+4. Para analizar otro curso, seleccionar otro archivo.
+5. Opcional: marcar "Incluir alumnos retirados en la estadística" para incluirlos en los cálculos.
+6. Usar "Imprimir / Guardar PDF (Carta)" para imprimir o guardar el reporte en PDF tamaño Carta.
+
+Fuente de datos
+---------------
+- Se pueden seleccionar las hojas del archivo desde el selector "Hoja".
+- Si existe una hoja "Calificaciones", se utiliza como selección inicial para mantener compatibilidad
+  con el formato anterior. En libros organizados por curso, se selecciona inicialmente la primera hoja
+  con encabezados de notas y alumnos; las demás hojas se pueden elegir en cualquier momento.
+- Se detectan automáticamente las asignaturas a partir de las columnas de nota final anual (XF).
+- Se excluye la columna "Promedio estudiante/general/final" del análisis por asignatura.
+- Los datos del curso (curso, profesor, periodo y fecha) se leen tanto de celdas separadas como de
+  etiquetas y valores combinados, como ocurre en califica.xlsx.
+
+Alumnos considerados y retirados
+--------------------------------
+- Se identifican las filas de alumnos desde la lista del curso.
+- Se detectan alumnos retirados cuando su nombre/N°/RUN aparece tachado o en color rojo
+  (lectura de estilos del XLSX) o cuando el nombre contiene la marca "retirado/a".
+- Por defecto, los alumnos retirados se EXCLUYEN de toda la estadística (conteos, porcentajes,
+  promedios, medianas, desviación, rangos y pendientes). Solo se muestran como conteo.
+- Existe un interruptor para incluirlos si se requiere comparar con los totales de la planilla.
+- La pantalla resalta: alumnos en lista, alumnos considerados y alumnos retirados (excluidos/incluidos).
+
+Criterios de cálculo
+--------------------
+- Se consideran las notas finales anuales (XF) numéricas entre 1,0 y 7,0.
+- Las celdas vacías, no numéricas o con valor 0 se consideran "pendientes" (sin nota registrada)
+  y no se contabilizan como nota válida.
+- Los porcentajes por rango se calculan sobre los alumnos con nota válida en cada asignatura.
+
+Resultados que muestra
+----------------------
+1. Información del curso:
+   - Colegio, curso, profesor(a) jefe, periodo, fecha.
+   - Alumnos en lista, considerados y retirados.
+
+2. Rendimiento por asignatura (tabla principal):
+   - Asignatura.
+   - N° de alumnos con nota.
+   - Bajo 4,0: N° y %.
+   - Entre 4,0 y 5,9: N° y %.
+   - 6,0 o más: N° y %.
+   - Fila de TOTAL GENERAL.
+
+3. Resumen:
+   - Cantidad de asignaturas analizadas.
+   - Porcentaje promedio entre asignaturas para cada rango (Bajo 4,0 / 4,0-5,9 / 6,0 o más).
+
+4. Estadística general del curso (basada en el promedio final XF de cada alumno no retirado):
+   - Alumnos considerados, nota menor, nota mayor, promedio curso, mediana, desviación estándar.
+   - Rangos: ≤ 3,9; 4,0-4,9; 5,0-5,9; 6,0-7,0.
+   - Pendientes y retirados.
+
+5. Detalle estadístico por asignatura:
+   - Alumnos considerados, nota menor, nota mayor, promedio curso, mediana, desviación estándar.
+   - Rangos: ≤ 3,9; 4,0-4,9; 5,0-5,9; 6,0-7,0.
+   - Pendientes y retirados.
+
+Impresión / PDF
+---------------
+- Botón "Imprimir / Guardar PDF (Carta)".
+- Formato configurado para papel Carta (letter), orientación vertical, márgenes de 12 mm.
+- En impresión se ocultan los controles y se ajusta el formato para una salida legible.
+
+Notas y limitaciones
+--------------------
+- La detección de retirados por formato (tachado/rojo) funciona en archivos Excel (.xlsx/.xls).
+- En archivos CSV no se conservan estilos; en ese caso solo se detecta la marca textual "retirado/a".
+- El sistema funciona de forma local en el navegador; las librerías están incluidas en la carpeta lib/.

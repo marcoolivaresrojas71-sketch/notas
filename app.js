@@ -122,16 +122,19 @@
         subjectAt[c] = last;
       }
 
-      // Recolectar columnas XF por asignatura
+      // Recolectar columnas XF por asignatura y ubicar el promedio general del alumno.
       const cols = [];
+      let averageCol = -1;
       for (let c = 0; c < subHeaderRow.length; c++) {
         if (norm(subHeaderRow[c]) === 'xf') {
           const subj = (subjectAt[c] || '').trim();
           if (!subj) continue;
-          // excluir promedio general del estudiante
           const ln = norm(subj);
-          if (ln === 'promedio estudiante' || ln === 'promedio general' || ln === 'promedio final') continue;
-          cols.push({ subject: subj, col: c });
+          if (ln === 'promedio estudiante' || ln === 'promedio general' || ln === 'promedio final') {
+            averageCol = c;
+          } else {
+            cols.push({ subject: subj, col: c });
+          }
         }
       }
 
@@ -139,7 +142,7 @@
         return { error: 'No se detectaron columnas de asignaturas con nota final (XF).' };
       }
 
-      return { cols, subHeaderIdx, subjectRowIdx };
+      return { cols, subHeaderIdx, subjectRowIdx, averageCol };
     }
 
     function cellRef(r, c) {
@@ -233,6 +236,21 @@
     }
     function extractMeta(matrix) {
       const meta = { colegio: '-', curso: '-', profe: '-', periodo: '-', fecha: '-' };
+      const valueAfterLabel = (row, col, value) => {
+        const inlineValue = value.includes(':') ? value.replace(/^[^:]*:\s*/, '').trim() : '';
+        if (inlineValue) return inlineValue;
+        for (let c = col + 1; c < row.length; c++) {
+          if (row[c] != null && String(row[c]).trim()) return String(row[c]).trim();
+        }
+        return '';
+      };
+      const parseDate = (value) => {
+        if (isNum(value)) {
+          const d = XLSX.SSF && XLSX.SSF.parse_date_code ? XLSX.SSF.parse_date_code(value) : null;
+          return d ? String(d.d).padStart(2, '0') + '/' + String(d.m).padStart(2, '0') + '/' + d.y : String(value);
+        }
+        return String(value).trim();
+      };
       const maxR = Math.min(matrix.length, 15);
       for (let r = 0; r < maxR; r++) {
         const row = matrix[r] || [];
@@ -242,30 +260,21 @@
           if (ln.includes('colegio') && typeof v === 'string' && v.trim().length > 5) {
             meta.colegio = v.trim();
           }
-          if (ln === 'curso:' || ln === 'curso') {
-            const val = row[c + 1];
-            if (val != null && String(val).trim()) meta.curso = String(val).trim();
+          if (typeof v === 'string' && /^curso\s*(?::|$)/i.test(v.trim())) {
+            const value = valueAfterLabel(row, c, v.trim());
+            if (value) meta.curso = value;
           }
-          if (ln.startsWith('profesor')) {
-            const val = row[c + 1];
-            if (val != null && String(val).trim()) meta.profe = String(val).trim();
+          if (typeof v === 'string' && /^profesor(?:\(a\))?\s*jefe\s*(?::|$)/i.test(v.trim())) {
+            const value = valueAfterLabel(row, c, v.trim());
+            if (value) meta.profe = value;
           }
-          if (ln === 'periodo:' || ln === 'periodo' || ln === 'período:' || ln === 'período') {
-            const val = row[c + 1];
-            if (val != null && String(val).trim()) meta.periodo = String(val).trim();
+          if (typeof v === 'string' && /^per[ií]odo\s*(?::|$)/i.test(v.trim())) {
+            const value = valueAfterLabel(row, c, v.trim());
+            if (value) meta.periodo = value;
           }
-          if (ln === 'fecha:' || ln === 'fecha') {
-            const val = row[c + 1];
-            if (val != null) {
-              if (isNum(val)) {
-                // Excel date serial
-                const d = XLSX.SSF && XLSX.SSF.parse_date_code ? XLSX.SSF.parse_date_code(val) : null;
-                if (d) meta.fecha = String(d.d).padStart(2,'0') + '/' + String(d.m).padStart(2,'0') + '/' + d.y;
-                else meta.fecha = String(val);
-              } else {
-                meta.fecha = String(val).trim();
-              }
-            }
+          if (typeof v === 'string' && /^fecha\s*(?::|$)/i.test(v.trim())) {
+            const value = valueAfterLabel(row, c, v.trim());
+            if (value) meta.fecha = parseDate(value);
           }
         }
       }
@@ -276,7 +285,7 @@
       const detection = detectSubjectColumns(matrix);
       if (detection.error) return { error: detection.error };
 
-      const { cols, subHeaderIdx } = detection;
+      const { cols, subHeaderIdx, averageCol } = detection;
       const includeWithdrawn = !!(includeWithdrawnEl && includeWithdrawnEl.checked);
       const { rows, withdrawnRows } = detectStudentRows(matrix, subHeaderIdx, ws, withdrawnSet, includeWithdrawn);
       if (rows.length === 0) {
@@ -327,27 +336,13 @@
 
       // Estadística general del curso basada en el promedio final del alumno (XF de "Promedio estudiante")
       // Si no existe esa columna, se usa el promedio de los XF por alumno calculado desde las asignaturas detectadas.
-      let finalCol = -1;
-      for (let c = 0; c < (matrix[subHeaderIdx] || []).length; c++) {
-        if (norm((matrix[subHeaderIdx] || [])[c]) === 'xf') {
-          // buscar nombre de sujeto para esta col
-          let subj = '';
-          for (let rr = subHeaderIdx - 1; rr >= Math.max(0, subHeaderIdx - 6); rr--) {
-            const v = (matrix[rr] || [])[c];
-            if (typeof v === 'string' && v.trim()) { subj = v.trim(); break; }
-          }
-          const ln = norm(subj);
-          if (ln === 'promedio estudiante' || ln === 'promedio general' || ln === 'promedio final') { finalCol = c; break; }
-        }
-      }
-
       const generalValues = [];
       let generalPendientes = 0;
       for (const r of rows) {
         const row = matrix[r] || [];
         let val = null;
-        if (finalCol >= 0) {
-          val = parseNumber(row[finalCol]);
+        if (averageCol >= 0) {
+          val = parseNumber(row[averageCol]);
         } else {
           // fallback: promedio de notas XF válidas del alumno en las asignaturas detectadas
           const vals = [];
@@ -385,12 +380,12 @@
       meta.withdrawnCount = withdrawnRows.length;
       return { subjects: withData, meta, totalRows: rows.length, detected: cols.length, withdrawnCount: withdrawnRows.length, general };
     }
-    function render(result, fileName) {
+    function render(result, fileName, sheetName) {
       const { subjects, meta, totalRows, detected } = result;
 
       // Meta
       $('metaPanel').style.display = 'block';
-      $('fileBadge').textContent = fileName;
+      $('fileBadge').textContent = fileName + ' · ' + sheetName;
       $('mColegio').textContent = meta.colegio || '-';
       $('mCurso').textContent = meta.curso || '-';
       $('mProfe').textContent = meta.profe || '-';
@@ -530,9 +525,9 @@
         </tr>`;
     }
 
-    function renderError(msg, fileName) {
+    function renderError(msg, fileName, sheetName) {
       $('metaPanel').style.display = fileName ? 'block' : 'none';
-      if (fileName) $('fileBadge').textContent = fileName;
+      if (fileName) $('fileBadge').textContent = fileName + (sheetName ? ' · ' + sheetName : '');
       tbody.innerHTML = '<tr><td colspan="8" class="empty"><strong>No se pudo analizar el archivo.</strong><br>' + escapeHtml(msg) + '</td></tr>';
       $('countBadge').textContent = 'Error';
       $('summary').style.display = 'none';
@@ -549,7 +544,7 @@
       if (!currentWorkbook) return;
       const sheetName = sheetSelect.value || currentWorkbook.SheetNames[0];
       const ws = currentWorkbook.Sheets[sheetName];
-      if (!ws) { renderError('No se pudo leer la hoja seleccionada.', currentFileName); return; }
+      if (!ws) { renderError('No se pudo leer la hoja seleccionada.', currentFileName, sheetName); return; }
       const matrix = sheetToMatrix(ws);
 
       // Detectar retirados por estilo (tachado/rojo) desde el zip del xlsx
@@ -560,12 +555,12 @@
 
       const result = computeStats(matrix, ws, withdrawnSet);
       if (result.error) {
-        renderError(result.error, currentFileName);
-        setStatus('No se pudo generar la estadística: ' + result.error, true);
+        renderError(result.error, currentFileName, sheetName);
+        setStatus('No se pudo analizar la hoja "' + sheetName + '": ' + result.error, true);
       } else {
-        render(result, currentFileName);
+        render(result, currentFileName, sheetName);
         const ignored = result.detected - result.subjects.length;
-        let msg = 'Archivo analizado correctamente: ' + result.subjects.length + ' asignatura(s) con datos.';
+        let msg = 'Hoja "' + sheetName + '" analizada correctamente: ' + result.subjects.length + ' asignatura(s) con datos.';
         if (ignored > 0) msg += ' (' + ignored + ' asignatura(s) sin notas se omitieron.)';
         if (result.withdrawnCount > 0) {
           const inc = !!(includeWithdrawnEl && includeWithdrawnEl.checked);
@@ -702,21 +697,26 @@
         // cache buffer for style detection
         currentWorkbook.__buffer = bufferCopy;
 
-        // Usar solo la hoja "Calificaciones"
+        // Mantener la hoja antigua como predeterminada si existe; en libros por curso,
+        // seleccionar la primera hoja que tenga encabezados y alumnos analizables.
         const preferred = wb.SheetNames.find(n => norm(n) === 'calificaciones');
-        if (!preferred) {
-          renderError('No se encontró la hoja "Calificaciones" en el archivo. Hojas disponibles: ' + wb.SheetNames.join(', '), fileName);
-          setStatus('El archivo no contiene una hoja llamada "Calificaciones".', true);
-          return;
-        }
-
         sheetSelect.innerHTML = '';
-        const opt = document.createElement('option');
-        opt.value = preferred;
-        opt.textContent = preferred;
-        sheetSelect.appendChild(opt);
-        sheetSelect.value = preferred;
-        sheetField.style.display = 'none';
+        wb.SheetNames.forEach(name => {
+          const opt = document.createElement('option');
+          opt.value = name;
+          opt.textContent = name;
+          sheetSelect.appendChild(opt);
+        });
+        const firstAnalyzable = wb.SheetNames.find(name => {
+          const matrix = sheetToMatrix(wb.Sheets[name]);
+          const detection = detectSubjectColumns(matrix);
+          if (detection.error) return false;
+          return detectStudentRows(matrix, detection.subHeaderIdx, wb.Sheets[name], null, false).rows.length > 0;
+        });
+        const initialSheet = preferred || firstAnalyzable || wb.SheetNames[0];
+        sheetSelect.value = initialSheet;
+        sheetSelect.disabled = wb.SheetNames.length <= 1;
+        sheetField.style.display = wb.SheetNames.length > 1 ? 'flex' : 'none';
 
         await analyzeCurrentSheet();
       } catch (err) {
